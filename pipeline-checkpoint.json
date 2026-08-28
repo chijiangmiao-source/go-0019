@@ -1,0 +1,615 @@
+{
+  "schema": "go-task-monitor/pipeline-checkpoint",
+  "version": 1,
+  "publishedAt": "2026-08-28T03:27:17.931Z",
+  "jobId": "pipeline-20260827080937-59652201",
+  "repository": "https://github.com/chijiangmiao-source/go-0019",
+  "cloneUrl": "https://github.com/chijiangmiao-source/go-0019.git",
+  "checkpointBranch": "pipeline-checkpoint",
+  "taskType": "bugfix",
+  "workflowVersion": 3,
+  "workflowPolicyVersion": 4,
+  "bugfixRepairPolicyVersion": 1,
+  "verificationPolicyVersion": 5,
+  "verificationCoveragePolicyVersion": 0,
+  "submissionPlatformPolicyVersion": 1,
+  "projectQualityPolicyVersion": 3,
+  "projectPackagePolicyVersion": 3,
+  "request": {
+    "bugCount": 10,
+    "bugPolicyVersion": 4,
+    "frontendRequired": false,
+    "maxTrajectoryAttempts": 3,
+    "projectBrief": "面向跨地域专线加密设备的会话密钥轮换流程：控制服务接收经签名的轮换提案，将新密钥材料拆分后的引用并发下发至多个设备组，汇聚设备对预装、校验和切换时隙的确认；达到策略规定的组别门槛后冻结参与集合，在统一逻辑时隙激活新纪元，并在确认不足、签名失效或部分设备失联时进入可恢复回退，最终发布不可变的轮换结果。核心组件不超过 6 个：提案验证器、轮换状态机、设备确认仓、门槛协调器、纪元结果存储、协议接口。验收标准不超过 8 条：轮换严格经历已提案、预装中、待激活、已激活、已回退或已终止状态；设备确认以设备身份、纪元和幂等令牌去重，并通过乐观版本控制解决并发竞争；签名算法、规范化编码和门槛策略均显式版本化；截止与激活时隙由可注入时钟推进；伪造签名、纪元倒退、重复设备计数、迟到确认、非法迁移和存储故障产生稳定可断言错误；参与集合冻结后不得被新增确认改变；进程重启后不得重复激活或发布冲突纪元；公开测试使用固定测试密钥、标准签名向量、伪时钟、临时数据库和并发屏障确定复现。项目需实现可编译运行的 Go 后端，生产 Go 代码不少于 2000 行、目标约 2500 行并控制在 2000—3000 行附近，至少 20 个生产 Go 文件，并可从同一初始 main 划分 10 个独立 Bug 分支。",
+    "projectDomain": "communications-security",
+    "projectTier": "standard",
+    "repository": "https://github.com/chijiangmiao-source/go-0019",
+    "repositoryName": "go-0019",
+    "repositoryOwner": "chijiangmiao-source",
+    "taskType": "bugfix",
+    "cloneUrl": "https://github.com/chijiangmiao-source/go-0019.git"
+  },
+  "project": {
+    "project_slug": "geo-link-key-rotation-control",
+    "title": "跨地域专线会话密钥纪元轮换控制服务",
+    "overview": "构建一个后端 HTTP 服务，统一管理跨地域专线加密设备的会话密钥轮换。服务接收签名提案，验证版本化签名与规范化载荷，把密钥分片引用并发派发至设备组，收集预装、校验及切换时隙确认，并依据版本化门槛策略决定是否冻结参与集合。满足门槛后，状态机在可注入时钟驱动的统一逻辑时隙中仅激活一次新纪元；确认不足、设备失联、签名无效或持久化异常则进入可恢复回退或终止。所有关键状态、派发任务、设备确认、冻结快照和最终结果均持久化，以保证重启恢复和不可变发布。工程规模限定为约 2500 行有效生产 Go 代码、20—28 个生产 Go 文件、至少 4 个业务包，总量保持在 2000—3000 行且不以空声明或无关模块填充。",
+    "project_summary": "基于 Go 实现的通信安全 Web 项目，一款后端服务，协调跨地域专线加密设备完成可恢复的会话密钥纪元轮换。",
+    "project_tier": "standard",
+    "project_type": "web",
+    "frontend_required": false,
+    "components": [
+      "提案验证器：实现版本化签名算法注册表、规范化编码器、固定测试向量校验、纪元与时隙约束检查，并输出稳定错误码。",
+      "轮换状态机：定义已提案、预装中、待激活、已激活、已回退、已终止六种状态及合法迁移表，负责持久化迁移、恢复未完成工作和防止重复终态操作。",
+      "设备确认仓：以 SQLite 实现提案、派发任务、设备确认、聚合版本和冻结快照的事务存储；提供唯一约束、乐观版本更新和故障注入边界。",
+      "门槛协调器：并发派发、汇聚组别门槛、冻结参与集合、获取激活租约，并在逻辑时隙推进激活或补偿回退。",
+      "纪元结果存储：保存不可变终局结果、内容摘要和唯一纪元索引，拒绝覆盖、倒退及冲突发布，并支持重启后核对已发布结果。",
+      "协议接口：提供提案、设备确认、轮换查询和结果查询 HTTP API，以及可替换的设备派发客户端、时钟和存储接口；统一映射错误码及响应。"
+    ],
+    "component_traceability": [
+      "提案验证器对应签名向量、版本拒绝、纪元倒退和提案幂等测试，可形成“规范化遗漏”“错误接受未知算法”两个独立 Bug 分支。",
+      "轮换状态机对应迁移表、截止推进和终态保护测试，可形成“允许跳级迁移”“截止边界比较错误”两个独立 Bug 分支。",
+      "设备确认仓对应唯一键、重复计数、乐观锁及事务回滚测试，可形成“同设备多令牌重复计数”“更新未检查版本”两个独立 Bug 分支。",
+      "门槛协调器对应分组门槛、集合冻结、并发上限和失联回退测试，可形成“冻结后仍纳入确认”“按设备总数而非组门槛判断”两个独立 Bug 分支。",
+      "纪元结果存储对应重启恢复、唯一纪元和不可变摘要测试，可形成“重启后重复激活”“允许覆盖冲突结果”两个独立 Bug 分支。",
+      "协议接口统一暴露上述行为和稳定错误映射；10 个 Bug 分支都可从同一初始 main 独立引入、由公开确定性测试单独捕获，且无需新增业务子系统。"
+    ],
+    "business_flows": [
+      "提案提交：调用方提交目标纪元、设备组清单、各组密钥分片引用、截止时隙、激活时隙、签名算法版本、规范化编码版本、门槛策略版本、幂等提案号及签名；验证器重建规范化字节并校验签名、时隙顺序、纪元单调性和引用完整性。",
+      "并发预装：提案落库并进入“预装中”后，为各设备组创建可恢复派发任务；受限并发工作器向协议适配端发送分片引用，按设备组独立记录成功、可重试失联和永久拒绝，重启后继续未完成任务。",
+      "确认汇聚：设备通过协议接口提交预装、校验和切换时隙确认；确认以设备身份、纪元和幂等令牌形成唯一键，并携带聚合版本号，通过事务和乐观版本控制处理重复请求与并发竞争。",
+      "门槛判定与冻结：协调器仅统计通过预装与校验且接受同一切换时隙的不同设备；按策略计算每组最低设备数及最低达标组数。首次满足门槛时原子保存参与设备、参与组、策略版本和确认版本快照，并将状态推进到“待激活”。",
+      "统一激活：可注入时钟到达激活逻辑时隙后，仅对冻结集合执行激活；协调器以持久化操作号并发调用各组，并通过数据库中的激活租约和唯一纪元约束保证重试或重启不会重复产生逻辑激活。",
+      "失败与回退：截止时隙到达仍未满足门槛时进入“已回退”；冻结后激活确认不足、部分设备失联或持久化中断时保存回退意图并补偿已切换设备，直至得到确定回退结果。不可恢复的提案错误或冲突纪元进入“已终止”。",
+      "结果发布：激活或回退完成后，在同一事务中写入内容摘要、冻结快照摘要、设备结果和完成原因；结果记录追加后不可更新，同一纪元只能发布一份结果，查询接口可稳定读取并校验摘要。"
+    ],
+    "data_model": [
+      "RotationProposal：ID、幂等提案号、目标纪元、设备组及分片引用、截止时隙、激活时隙、三个版本字段、规范化载荷摘要、签名、状态、状态版本、创建时间。",
+      "DispatchTask：提案 ID、设备组、设备身份、分片引用、阶段、持久化操作号、尝试次数、下次重试时隙、最后错误码、任务状态。",
+      "DeviceAcknowledgement：设备身份、设备组、纪元、幂等令牌、确认阶段、接受的激活时隙、载荷摘要、迟到标记、创建时间；设置业务唯一索引。",
+      "ThresholdAggregate：提案 ID、聚合版本、各组不同合格设备数、达标组数、策略版本、更新时间；更新语句必须匹配预期版本。",
+      "FrozenParticipation：提案 ID、冻结版本、设备与组的排序快照、确认版本上界、快照摘要、冻结时隙；创建后不可修改。",
+      "ActivationLease：提案 ID、纪元、操作号、租约状态、持有者、到期逻辑时隙、激活尝试记录，用于崩溃恢复和至多一次逻辑激活。",
+      "EpochResult：纪元、提案 ID、终态、冻结摘要、设备结论、完成原因、结果摘要、发布时间；纪元和提案 ID 均唯一，并由触发器或仓储约束禁止更新。",
+      "数据库采用 SQLite 和显式迁移文件；启动时检查 schema 版本、未完成派发、待激活租约、回退意图和已发布结果，以重建调度队列而不重放已完成副作用。"
+    ],
+    "domain_rules": [
+      "状态只能按“已提案→预装中→待激活→已激活”或“已提案/预装中/待激活→已回退或已终止”迁移；所有终态不可再次迁移。",
+      "目标纪元必须严格大于数据库中已激活或已发布的最高纪元；同一目标纪元的不同提案内容视为冲突，同内容和幂等提案号重试返回原记录。",
+      "签名覆盖规范化后的全部安全字段；签名算法、规范化编码和门槛策略都必须携带显式版本，未知、停用或不匹配版本不得降级处理。",
+      "设备确认唯一键为设备身份、目标纪元和幂等令牌；相同键与相同内容返回原确认，不同内容返回幂等冲突。设备在同一阶段只能计数一次，重复令牌或多令牌均不能提高门槛计数。",
+      "确认必须按预装、校验、切换时隙接受的阶段顺序提交，且必须属于提案设备组并匹配目标纪元和时隙；截止后或冻结快照外的新确认可留存为迟到审计记录，但不得改变门槛、快照或终局。",
+      "门槛策略同时规定各组最低合格设备数和最低达标组数；参与集合在首次达标时原子冻结，激活与回退只能作用于该冻结集合。",
+      "激活时隙必须晚于截止时隙；时间只通过 Clock 接口读取。每次时钟推进可重复调用，但激活操作号、数据库租约和结果唯一约束共同保证至多一次逻辑激活。",
+      "派发或激活的暂时失联采用有上限的持久化重试；达到截止或重试上限后按状态进入回退。数据库写入失败不得伪造成功响应，恢复后从最后一个已提交事务继续。",
+      "终局结果包含提案摘要、策略版本、冻结集合摘要、每个设备的激活或回退结论、完成原因和发布时间；写入后禁止修改，同一纪元禁止第二份不同摘要的结果。"
+    ],
+    "interfaces": [
+      "POST /v1/rotations：提交签名轮换提案；成功返回提案 ID、纪元、当前状态和状态版本，幂等重试返回同一资源。",
+      "POST /v1/rotations/{id}/dispatch：显式启动预装派发，重复调用安全；也可由服务启动后的恢复调度器自动执行。",
+      "POST /v1/device-acks：提交设备阶段确认及预期聚合版本；返回是否被计数、是否迟到、新聚合版本和稳定错误码。",
+      "POST /v1/admin/clock/advance：仅在测试配置启用，用指定逻辑时隙推进伪时钟并同步触发截止、激活或重试扫描；生产配置使用系统时钟且不暴露此接口。",
+      "GET /v1/rotations/{id}：返回状态、派发进度、门槛统计、冻结摘要和可恢复错误，不泄露原始密钥材料。",
+      "GET /v1/epochs/{epoch}/result：返回不可变结果及摘要；未发布时返回稳定的 RESULT_NOT_READY。",
+      "DeviceTransport 接口：Preinstall、ValidateSlot、Activate、Rollback 方法均接收持久化操作号；公共测试使用可编排的内存假设备实现失联、屏障和重复调用观测。",
+      "Clock、ProposalRepository、AckRepository、ResultRepository 和 TransactionRunner 接口隔离时间及 SQLite；建议包结构为 cmd/server、internal/proposal、internal/rotation、internal/ackstore、internal/coordinator、internal/resultstore、internal/protocol，共 20—28 个生产 Go 文件。"
+    ],
+    "failure_boundaries": [
+      "请求边界拒绝格式错误、未知版本、伪造签名和无效分片引用，分别返回稳定错误码而不创建部分提案。",
+      "事务边界覆盖确认写入、聚合版本更新、冻结快照和状态迁移；任一步失败均整体回滚，客户端可使用同一幂等令牌重试。",
+      "外部设备调用不与数据库事务长时间绑定；先持久化操作号和意图，再调用设备，最后按操作号落库结果，以支持崩溃后的安全重试。",
+      "并发工作器使用有界队列、context 取消和每设备调用超时；单个设备失联不会阻塞其他组，但会被纳入门槛或回退判断。",
+      "激活与结果发布分别受租约和唯一约束保护；进程在调用设备后、落库前崩溃时，以相同操作号查询或重试，不创建第二个逻辑激活。",
+      "稳定错误集合至少包括 INVALID_SIGNATURE、UNSUPPORTED_VERSION、EPOCH_REGRESSION、IDEMPOTENCY_CONFLICT、DUPLICATE_NOT_COUNTED、LATE_ACK、OPTIMISTIC_CONFLICT、ILLEGAL_TRANSITION、PARTICIPATION_FROZEN、STORAGE_FAILURE、RESULT_CONFLICT 和 DEVICE_UNREACHABLE。"
+    ],
+    "test_scenarios": [
+      "签名向量测试：固定 Ed25519 测试密钥、固定规范化载荷和预期签名成功；字段篡改、未知算法版本及编码版本失败。",
+      "状态机表驱动测试：覆盖全部合法迁移、终态不可变、跳级激活和回退后再激活等非法迁移。",
+      "纪元规则测试：高纪元成功，同纪元同提案幂等返回，内容冲突与低纪元分别返回冲突和倒退错误。",
+      "确认去重测试：同一令牌同内容重放、同令牌异内容冲突、同设备多令牌不重复计数。",
+      "并发确认测试：多个 goroutine 由屏障同时提交相同预期版本，断言仅一次版本更新，其余得到可重试乐观冲突。",
+      "门槛冻结测试：多个组刚好满足策略后冻结，随后新增有效确认与迟到确认均不改变冻结设备列表及摘要。",
+      "伪时钟测试：截止前不回退、截止点确认不足回退、激活点前不激活、激活点恰好触发一次。",
+      "部分失联测试：一个设备组暂时失联但其余组达到政策门槛时仍可冻结；冻结设备在激活阶段失联则触发持久化回退意图。",
+      "崩溃恢复测试：在外部激活成功但结果落库前模拟重启，以相同操作号恢复，断言假设备只观察到一次逻辑激活。",
+      "存储故障测试：在确认、冻结、租约及结果写入位置分别注入失败，断言 STORAGE_FAILURE、事务回滚及重试成功。",
+      "不可变结果测试：首次发布成功，相同内容重读稳定，不同摘要覆盖和同纪元第二提案发布均返回 RESULT_CONFLICT。",
+      "HTTP 契约测试：验证提案、确认、查询和结果接口的状态码、错误码、幂等响应及不泄露密钥材料。",
+      "派发并发上限测试：屏障假设备记录同时调用数，断言不超过配置上限且慢设备不阻塞其他组。",
+      "双架构与启动测试：构建 linux/amd64 和 linux/arm64 二进制，使用临时 SQLite 启动服务并完成最小轮换流程。"
+    ],
+    "acceptance": [
+      "轮换严格使用六个规定状态，所有合法路径可达，任何非法迁移均返回 ILLEGAL_TRANSITION 且不改变持久化版本。",
+      "设备确认按设备身份、纪元和幂等令牌去重；并发确认通过乐观版本控制仅计数一次，冲突可安全重试。",
+      "签名算法、规范化编码和门槛策略显式版本化；固定密钥和标准签名向量能够稳定验证，伪造签名与未知版本稳定失败。",
+      "伪时钟可确定性推进截止、重试和激活时隙；满足组别门槛后参与集合只冻结一次，任何迟到或新增确认均不能改变冻结摘要。",
+      "达到门槛时只激活冻结集合；确认不足、设备失联或激活失败进入可恢复回退，并记录每台冻结设备的补偿结论。",
+      "纪元倒退、重复设备计数、迟到确认、非法迁移及注入的存储故障均产生规定错误码，且失败事务不留下半成品状态。",
+      "服务在预装、冻结、激活或发布任一点重启后可从 SQLite 恢复，不重复逻辑激活，也不能为同一纪元发布冲突结果。",
+      "仓库包含 go.mod、面向 amd64 与 arm64 的多阶段 Dockerfile、20—28 个有效生产 Go 文件及约 2000—3000 行生产代码；公开测试不少于 4 个文件和 12 个用例，并全部可在无网络条件下确定复现。"
+    ],
+    "uniqueness": "方案以“分组密钥引用并发预装—多阶段设备确认—组别门槛冻结—统一逻辑时隙激活—持久化补偿回退—不可变纪元发布”为唯一主线，重点处理跨地域专线加密设备的安全纪元协调，不扩展为通用任务调度、证书管理或消息平台。"
+  },
+  "main": {
+    "branch": "main",
+    "commit": "66a21a50e45ce6cf6f21e205db7cfbcbfb0dd6a1"
+  },
+  "bugs": [
+    {
+      "bugIndex": 1,
+      "bugSource": "natural",
+      "branch": "bug1_green",
+      "aliasBranch": "BUG_BASE1",
+      "commit": "1f0f3667e3e3202fac4644178330f0055886ab82",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 5/5。缺陷直接破坏文档承诺的生产时钟自动激活和截止回退，能够通过完整提案、派发、确认、查询流程稳定观察；现有测试只使用手工时钟并显式调用 Advance，没有要求生产模式保持当前停滞行为。",
+        "bug_id": "api-orchestration-001",
+        "title": "生产系统时钟没有后台驱动，轮换到期后永久停滞",
+        "task_subtype": "业务逻辑修复",
+        "bug_category": "other",
+        "user_query": "生产配置使用系统时钟运行时，轮换提案完成派发和三阶段设备确认后已经进入 PENDING_ACTIVATION，但等待超过 activation_slot 后，结果接口仍返回 RESULT_NOT_READY，轮换状态也一直不变；只有重启服务触发恢复扫描后才会激活。请让生产模式按系统时钟自动推进重试、截止回退和激活，同时保持测试时钟接口的确定性。",
+        "target_files": [
+          "cmd/server/main.go",
+          "internal/coordinator/service.go",
+          "internal/coordinator/advance.go",
+          "internal/protocol/server.go"
+        ],
+        "symbols": [
+          "run",
+          "coordinator.Service.Recover",
+          "coordinator.Service.Advance",
+          "protocol.Server.routes"
+        ],
+        "failure_mechanism": "cmd/server/main.go 的 run 只在启动时调用一次 Service.Recover，随后直接进入 ListenAndServe，没有为 SystemClock 建立周期扫描或其他后台生命周期。生产模式又不会注册管理时钟接口，而确认提交仅冻结参与集合、不调用 Service.Advance；因此系统时间越过 deadline_slot 或 activation_slot 后，没有任何执行路径读取新时隙并驱动状态机，最终导致公开查询持续看到 PENDING_ACTIVATION 或未发布结果。",
+        "reproduction_evidence": "在仓库外副本中使用真实 Store、SystemClock、MemoryTransport 和 in-process HTTP Handler 提交并派发 epoch 901，完成三阶段确认后等待超过 activation_slot。GET /v1/epochs/901/result 返回 404 RESULT_NOT_READY，GET 轮换视图显示 PENDING_ACTIVATION；随后仅补一次 Service.Advance，同一结果接口立即返回 200 且 final_state 为 ACTIVATED。全程未绑定 TCP 端口。",
+        "success_criteria": "生产 SystemClock 模式应在服务存活期间自动处理到期派发重试、截止回退和待激活提案，并可随服务关闭安全停止后台任务；测试模式仍只通过可控时钟产生确定结果，不暴露生产管理接口。既有持久化操作号、激活租约、重复扫描幂等性和不可变结果行为必须保留。",
+        "runtime_mechanisms": [
+          "timeout_or_background_lifecycle",
+          "state_machine_transition",
+          "persistence_recovery_or_replay",
+          "cross_layer_data_flow"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "domain_state_machine",
+          "persistence_or_transaction",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "已经持久化的冻结参与集合和 PENDING_ACTIVATION 提案不会生成激活租约或 EpochResult；未达门槛提案及 RETRY 派发任务同样不会随系统时钟到期而推进，数据库长期保留与当前时间不一致的可恢复状态。",
+        "difficulty_evidence": "第一环是 run 在恢复完成后没有持续调度 Service.Advance；第二环是生产 SystemClock 虽持续变化，但管理时钟路由被关闭，SubmitAcknowledgement 也只写入冻结状态；第三环是所有截止、激活和结果发布逻辑只存在于 Advance，最终公开查询长期返回 PENDING_ACTIVATION 或 RESULT_NOT_READY。定位需要联合检查命令生命周期、路由注册、确认编排、状态机扫描和持久化查询，不能从单个条件分支得出。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 2,
+      "bugSource": "natural",
+      "branch": "bug2_green",
+      "aliasBranch": "BUG_BASE2",
+      "commit": "1f0f3667e3e3202fac4644178330f0055886ab82",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "按评审量表自评 5/5：两个合法的幂等派发请求即可稳定突破配置上限，直接影响外部设备调用和 goroutine 资源；现有测试仅覆盖单次派发，没有为相同并发输入规定相反结果。",
+        "bug_id": "concurrency-resources-002",
+        "title": "并发重复派发可绕过全局工作器上限",
+        "task_subtype": "运行时异常 / 稳定性修复",
+        "bug_category": "concurrency",
+        "user_query": "服务以 workers=2 运行时，对同一含四台设备的提案并发发送两个 POST /v1/rotations/{id}/dispatch 请求；当设备调用被屏障阻塞时可观察到四个 Preinstall 同时执行，而不是最多两个。请保证重复或并发派发请求不会突破配置的设备调用并发上限。",
+        "target_files": [
+          "internal/coordinator/dispatcher.go",
+          "internal/coordinator/service.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "(*Dispatcher).RunDue",
+          "(*Service).StartDispatch",
+          "(*Server).rotationResource"
+        ],
+        "failure_mechanism": "Dispatcher.RunDue 只按单次调用的 Concurrency 数量领取任务并创建 goroutine，却没有 Dispatcher 实例级的共享信号量或互斥调度权。两个并发 StartDispatch 调用可以各自领取不同任务并各启动满额工作器；数据库领取事务仅防止同一任务重复认领，不能限制跨调用的总并发，因此配置为 2 时公开派发入口仍能同时向四台设备发起调用。",
+        "reproduction_evidence": "在仓库外副本中使用四设备提案、Concurrency=2 和带屏障的 DeviceTransport，同时启动两个 StartDispatch；四个 Preinstall 均在释放屏障前进入，记录到 max concurrent calls=4，复现测试 TestReproConcurrentDispatchExceedsConfiguredGlobalLimit 通过。定向检索 POST /dispatch、StartDispatch、RunDue、Concurrency 和 MaxConcurrent 后，仓库测试只覆盖顺序派发与重试恢复，没有并发发送相同公开请求并要求允许超过上限的测试。",
+        "success_criteria": "同一进程内无论存在多少并发或幂等重放的派发请求，所有设备协议调用的总并发都不得超过 DispatcherConfig.Concurrency；仍需保留不同设备并行、持久化任务领取、失败重试和重复派发安全。",
+        "runtime_mechanisms": [
+          "concurrency_race",
+          "resource_lifecycle"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "concurrency_or_scheduler",
+          "transport_or_protocol",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "设备调用槽位和派发 goroutine 数量突破配置上限，可能同时占用过多连接、设备容量与进程资源；持久化任务虽不重复，但资源隔离约束已经失效。",
+        "difficulty_evidence": "第一环，每个 RunDue 调用独立领取至多 N 个任务并建立自己的工作器集合；第二环，并发 HTTP 请求通过 StartDispatch 同时进入同一个 Dispatcher，数据库只隔离任务所有权而不合并工作器额度；第三环，外部设备实际观察到超过 workers 的并发请求。验证必须同时控制 HTTP 幂等入口、事务领取时序和阻塞式传输统计，不能从单个循环局部判断。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 3,
+      "bugSource": "natural",
+      "branch": "bug3_green",
+      "aliasBranch": "BUG_BASE3",
+      "commit": "1f0f3667e3e3202fac4644178330f0055886ab82",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "按评审量表自评 5/5：过期租约持有者能够在新持有者发布成功后发起补偿回退，造成不可变结果与设备实际状态冲突；现有测试只覆盖单实例重复扫描，没有覆盖双持有者接管。",
+        "bug_id": "concurrency-resources-003",
+        "title": "过期激活租约持有者可覆盖完成状态并错误回退设备",
+        "task_subtype": "数据正确性 / 数据修复",
+        "bug_category": "concurrency",
+        "user_query": "两个协调器实例共享数据库时，让实例 A 的激活调用阻塞超过租约 TTL，再由实例 B 接管并成功激活、发布 ACTIVATED 结果；随后 A 返回失败后，设备仍会收到 Rollback，最终查询结果却保持 ACTIVATED。请阻止失去租约所有权的实例继续改变租约或执行补偿。",
+        "target_files": [
+          "internal/store/leases.go",
+          "internal/coordinator/advance.go",
+          "internal/store/results.go"
+        ],
+        "symbols": [
+          "(*Store).AcquireActivationLease",
+          "(*Store).SetLeaseStatus",
+          "(*Service).activateOrRollback",
+          "(*Service).rollbackFrozen",
+          "(*Store).Finalize"
+        ],
+        "failure_mechanism": "SetLeaseStatus 更新激活租约时只匹配 proposalID 和稳定 operationID，没有校验当前 holder、attempts 租约代次或现有状态。租约过期后，新实例会沿用同一 operationID 接管并由 Finalize 将租约置为 LeaseCompleted；旧实例稍后处理失败时仍能把该完成状态覆盖成 LeaseRollingBack，并调用 rollbackFrozen。因此公开结果已经发布为 ACTIVATED 时，冻结设备仍会被旧持有者回退。",
+        "reproduction_evidence": "在仓库外副本中使用共享 SQLite、LeaseTTLSlots=1 和两个 HolderID：A 在 Activate 中阻塞，时钟推进到租约到期后 B 接管并成功发布 ACTIVATED；释放 A 后，A 成功执行一次 Rollback，随后因不可变结果冲突返回 RESULT_CONFLICT。复现测试 TestReproExpiredLeaseOwnerRollsBackAfterNewOwnerPublishesActivation 通过。定向检索租约、激活、回退和恢复测试后，只找到单实例 TestFrozenSetActivatesExactlyOnceAcrossRepeatedScans，没有相同双实例输入或要求允许旧持有者回退的测试。",
+        "success_criteria": "只有当前租约持有者及当前租约代次可以推进激活或回退状态，LeaseCompleted 不得回退到 LeaseRollingBack；旧持有者返回后不得再触发设备补偿。同时保留租约过期接管、稳定操作号、崩溃恢复和结果不可变性。",
+        "runtime_mechanisms": [
+          "concurrency_race",
+          "persistence_recovery_or_replay",
+          "state_machine_transition",
+          "resource_lifecycle"
+        ],
+        "affected_layers": [
+          "service_or_orchestration",
+          "persistence_or_transaction",
+          "concurrency_or_scheduler",
+          "transport_or_protocol",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "activation_leases 的 LeaseCompleted 状态被旧持有者降级为 LeaseRollingBack，冻结设备的实际密钥纪元被回退，而不可变 EpochResult 仍声明 ACTIVATED，形成持久化控制面与设备状态不一致。",
+        "difficulty_evidence": "第一环，A 的外部调用跨越 TTL 后失去租约，而 B 使用同一持久化操作号完成接管；第二环，B 发布结果并标记完成后，A 的无 fencing 状态更新仍可降级租约并进入补偿路径；第三环，设备收到 Rollback，但公开纪元结果仍为 ACTIVATED。定位与验证必须串联租约代次、跨实例时序、结果事务和外部副作用，远超过检查一条本地更新语句。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 4,
+      "bugSource": "natural",
+      "branch": "bug4_green",
+      "aliasBranch": "BUG_BASE4",
+      "commit": "1f0f3667e3e3202fac4644178330f0055886ab82",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 5/5。缺陷可由公开派发接口和真实请求取消触发，会破坏持久化重试状态；仓库现有测试仅覆盖正常派发及已成功落为 RETRY 的顺序恢复，没有要求取消后保留 RUNNING。",
+        "bug_id": "protocol-recovery-001",
+        "title": "客户端断连使持久化派发任务永久停留在 RUNNING",
+        "task_subtype": "运行时异常 / 稳定性修复",
+        "bug_category": "context",
+        "user_query": "跨地域密钥轮换提案执行 `POST /v1/rotations/{id}/dispatch` 时，如果客户端在设备预装调用进行中断开，随后用同一提案再次派发虽返回已受理，但轮换查询始终显示 `running=1`、`retrying=0`，后续时隙扫描也不会继续该任务，只有重启服务才能恢复。请让断连后的持久化派发意图能够安全重试，并保持原 operation ID 的幂等语义。",
+        "target_files": [
+          "internal/coordinator/dispatcher.go",
+          "internal/coordinator/service.go",
+          "internal/store/dispatch.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "(*Dispatcher).RunDue",
+          "(*Service).StartDispatch",
+          "(*Store).CompleteDispatchTask",
+          "(*Server).rotationResource"
+        ],
+        "failure_mechanism": "`(*Dispatcher).RunDue` 先把任务持久化声明为 RUNNING，再从 HTTP 请求 context 派生设备调用 context；客户端断开后，传输调用因取消返回，但函数仍使用已经取消的父 context 调用 `CompleteDispatchTask`。SQLite 更新因此无法把 RUNNING 改成 RETRY，错误沿 `StartDispatch` 返回；此后重复派发只能得到提案重放，而任务声明查询只选择 PENDING 或 RETRY，所以公开查询持续看到 RUNNING 且任务不会再执行。",
+        "reproduction_evidence": "在仓库外副本中使用真实 SQLite Store、签名提案和一个等待 context 取消的 DeviceTransport：任务进入设备调用后取消派发 context，首次调用返回错误；随后查询得到 `Running=1`，再以正常 context 重放 `StartDispatch` 后仍为 `Running=1`、`Succeeded=0`、`Retrying=0`。该测试连续运行 20 次均通过缺陷断言。定向检索发现 `TestProposalHTTPIdempotencyAndSafeQuery` 只使用正常请求，`TestRecoveryRetriesDurableDispatchWithSameIntent` 只覆盖已成功写成 RETRY 的暂时失败，均未规定相反行为。",
+        "success_criteria": "请求取消仍应及时终止设备调用，但已经持久化声明的任务必须以独立、受限的完成 context 落为可重试或确定终态；同一提案再次派发或正常时隙扫描应能继续处理，而不要求进程重启。保留正常成功、永久拒绝、最大尝试次数、并发上限以及相同 operation ID 的既有行为。",
+        "runtime_mechanisms": [
+          "context_cancellation",
+          "persistence_recovery_or_replay",
+          "error_propagation_or_partial_failure",
+          "resource_lifecycle"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "persistence_or_transaction",
+          "recovery_or_replay",
+          "transport_or_protocol",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "`dispatch_tasks` 中已消耗一次 attempts 的持久化意图停留在 RUNNING，既不属于可调度集合，也没有成功或拒绝结论；对应设备协议操作在当前进程生命周期内被永久搁置。",
+        "difficulty_evidence": "三段因果链为：持久化声明先把任务改成 RUNNING；请求取消经派生 context 传播到设备调用和后续 SQLite 完成写入；完成写入失败后，重放路径又因状态筛选忽略 RUNNING，最终表现为公开派发已受理但进度永不变化。定位与验证需要同时追踪 HTTP context 生命周期、并发完成汇聚、数据库状态筛选以及启动恢复逻辑，不能只阅读某个错误分支。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 5,
+      "bugSource": "natural",
+      "branch": "bug5_green",
+      "aliasBranch": "BUG_BASE5",
+      "commit": "1f9682b3380cdb413b75513c475d3d16293750f1",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 5/5。公开测试时钟接口会对并发请求返回成功，却可能丢失较新的时隙事件并遗漏应执行的状态迁移；现有测试只覆盖串行推进和串行重复扫描。",
+        "bug_id": "protocol-recovery-002",
+        "title": "并发时钟推进被错误合并并丢失较新时隙事件",
+        "task_subtype": "业务逻辑修复",
+        "bug_category": "concurrency",
+        "user_query": "测试时钟模式下同时推进两个时隙：第一个 `slot=20` 请求阻塞在设备激活时，第二个 `slot=21` 请求返回 200 且报告 `logical_slot=21`。第一个请求完成后，激活时隙为 21 的另一轮换仍停在 `PENDING_ACTIVATION`，结果接口继续返回未发布，必须再推进一次时钟才会处理。请确保并发推进返回成功时不会遗漏最新时隙对应的扫描。",
+        "target_files": [
+          "internal/coordinator/advance.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "(*Service).Advance",
+          "(*Service).activateOrRollback",
+          "(*Server).advanceClock"
+        ],
+        "failure_mechanism": "`(*Server).advanceClock` 先把 ManualClock 推进到新值，再调用 `(*Service).Advance`；后者用 atomic.Bool 合并扫描，但发现已有扫描时直接返回 nil，没有记录需要再次扫描。正在运行的扫描早已快照旧 slot，因此第二个请求虽然按成功响应，旧扫描释放后也不会读取新 slot，导致新时隙应触发的激活状态迁移被遗漏。",
+        "reproduction_evidence": "仓库外复现构造了两个已冻结提案，激活时隙分别为 20 和 21，并让第一个提案的 Activate 阻塞。通过进程内 HTTP handler 发出 `slot=20` 请求，确认进入阻塞后再发送 `slot=21`；第二个请求稳定返回 200。释放首个激活后，纪元 50 已发布，而纪元 51 仍返回 RESULT_NOT_READY，提案状态为 PENDING_ACTIVATION，时钟已经是 21。连续运行 20 次结果一致。定向检索确认 `TestHealthAndClockAdminContract` 只串行推进 2 后尝试回退到 1，`TestFrozenSetActivatesExactlyOnceAcrossRepeatedScans` 也只串行调用 Advance，没有要求丢弃并发推进。",
+        "success_criteria": "任何返回成功的向前时隙推进都必须保证该时隙最终被扫描；若扫描正在运行，应记录最新待处理 slot 并在当前扫描结束后继续，或让调用方等待相应扫描完成。保留时钟不可后退、串行重复推进安全、单进程扫描不并行以及设备激活至多一次等行为。",
+        "runtime_mechanisms": [
+          "concurrency_race",
+          "timeout_or_background_lifecycle",
+          "state_machine_transition",
+          "persistence_recovery_or_replay"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "domain_state_machine",
+          "recovery_or_replay",
+          "concurrency_or_scheduler",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "ManualClock 已推进到 21，但数据库中的第二个提案仍为 PENDING_ACTIVATION，相应 ActivationLease、设备激活副作用和 EpochResult 均未产生，形成逻辑时间与持久化协议状态不一致。",
+        "difficulty_evidence": "三段因果链为：HTTP handler 先发布新时钟值；并发 Advance 因 atomic.Bool 已占用而无条件返回成功，同时旧扫描继续使用先前快照；扫描结束后没有脏标记或补扫，最终公开时钟显示 21 而到期纪元仍未激活。复现必须协调两个 HTTP 请求、阻塞设备传输、时钟快照和持久化状态机，串行阅读任一函数都看不出丢失事件。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 6,
+      "bugSource": "natural",
+      "branch": "bug6_green",
+      "aliasBranch": "BUG_BASE6",
+      "commit": "1f9682b3380cdb413b75513c475d3d16293750f1",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 5/5。该缺陷可由完整公开轮换流程稳定触发，直接破坏全局纪元单调性和不可变结果链；根因位于结果发布事务，而不是请求校验或测试组件。仓库测试只覆盖“先终结、后创建低纪元”的拒绝场景，没有覆盖两个提案同时在途且高纪元先终结的输入，也没有要求相反结果。",
+        "bug_id": "state-persistence-001",
+        "title": "并行在途提案可在高纪元发布后继续激活低纪元",
+        "task_subtype": "数据正确性 / 数据修复",
+        "bug_category": "other",
+        "user_query": "在测试时钟模式下同时提交并冻结纪元 10 和纪元 9 的轮换提案，分别安排在时隙 20 和 30 激活。推进到 20 后纪元 10 已发布为 ACTIVATED，但继续推进到 30 时纪元 9 也被发布为 ACTIVATED，形成已发布纪元倒退。请保证并行在途提案终结时仍遵守全局纪元单调性，同时保留正常提案重试的幂等行为。",
+        "target_files": [
+          "internal/store/results.go",
+          "internal/store/proposals.go",
+          "internal/coordinator/advance.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "store.(*Store).Finalize",
+          "store.(*Store).CreateProposal",
+          "coordinator.(*Service).Advance",
+          "protocol.(*Server).advanceClock",
+          "protocol.(*Server).epochResource"
+        ],
+        "failure_mechanism": "store.(*Store).CreateProposal 只在提案创建时读取当时已经激活或发布的最高纪元，因此两个尚未终结的不同纪元可以同时入库。随后 store.(*Store).Finalize 的发布事务只校验当前提案的局部状态迁移和同一纪元唯一约束，没有在写入 epoch_results 前重新比较全局最高已发布纪元。于是高纪元先完成后，低纪元仍能从 PENDING_ACTIVATION 转为 ACTIVATED 并提交结果，因此公开结果查询最终同时暴露纪元 10 和随后发布的纪元 9。",
+        "reproduction_evidence": "在仓库外的只读副本中加入临时进程内用例：先通过 Service 提交纪元 10、纪元 9，完成 dispatch 及三个确认阶段，使两者均进入 PENDING_ACTIVATION；时钟推进到 20 后 Result(10) 返回 ACTIVATED，再推进到 30 后 Result(9) 同样返回 ACTIVATED。定向用例稳定通过其缺陷断言。针对 SubmitProposal、Finalize、时钟推进及结果接口搜索全部仓库自有 *_test.go，仅发现单提案激活和已终结纪元后的创建回归测试，没有覆盖该并行在途顺序。",
+        "success_criteria": "任一提案进入终态并发布结果时，必须在同一事务边界内再次维护全局纪元单调性；若更高纪元已经激活或发布，较低在途提案不得再发布 ACTIVATED，也不得留下结果行、终态版本或租约状态的部分更新。正常递增纪元、合法回退、相同结果的幂等重放及既有唯一纪元约束应保持不变。",
+        "runtime_mechanisms": [
+          "transaction_atomicity",
+          "persistence_recovery_or_replay",
+          "state_machine_transition",
+          "cross_layer_data_flow"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "domain_state_machine",
+          "persistence_or_transaction",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "较低纪元提案的 proposals.state 和 state_version 被错误推进到 ACTIVATED，同时 epoch_results 新增一个低于既有已发布最高纪元的不可变结果，导致数据库中的纪元证据链失去单调顺序，后续查询和纪元回归判断均建立在矛盾状态上。",
+        "difficulty_evidence": "第一环是创建事务采用时点式最高纪元检查，使低、高纪元提案能够同时处于可恢复状态；第二环是协调器按各自激活时隙分别调用 Finalize，而发布事务未重验全局顺序；第三环是两个事务都成功提交，GET /v1/epochs/{epoch}/result 对外返回先高后低的 ACTIVATED 结果。定位需要联合分析提案准入、跨时隙状态推进、结果唯一约束和事务提交顺序，单看任一局部分支都像是合法迁移。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 7,
+      "bugSource": "natural",
+      "branch": "bug7_green",
+      "aliasBranch": "BUG_BASE7",
+      "commit": "1f9682b3380cdb413b75513c475d3d16293750f1",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 4/5。缺陷可通过公开 dispatch、测试时钟推进和状态查询稳定观察，并会在终态结果发布后继续产生设备副作用；根因是持久化任务领取条件未受提案生命周期约束。现有测试只验证截止时回退以及截止前的正常持久化重试，没有以终态提案和到期重试任务作为相同公开输入要求继续派发。",
+        "bug_id": "state-persistence-002",
+        "title": "终态轮换仍会领取并执行遗留派发重试",
+        "task_subtype": "业务逻辑修复",
+        "bug_category": "other",
+        "user_query": "设备预装连续不可达时，轮换在截止时隙已经发布 ROLLED_BACK 结果，但下一重试时隙推进后设备仍收到一次旧分片预装请求，GET 轮换状态中的派发统计也从 retrying 变为 rejected。请停止终态或已过截止时隙提案的遗留派发，同时保留截止前的持久化重试。",
+        "target_files": [
+          "internal/store/dispatch.go",
+          "internal/coordinator/dispatcher.go",
+          "internal/coordinator/advance.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "store.(*Store).ClaimDispatchTasks",
+          "store.(*Store).CompleteDispatchTask",
+          "coordinator.(*Dispatcher).RunDue",
+          "coordinator.(*Service).Advance",
+          "protocol.(*Server).rotationResource"
+        ],
+        "failure_mechanism": "store.(*Store).ClaimDispatchTasks 只按任务的 status、next_retry_slot 和 attempts 选择持久化任务，没有联结 proposals 检查提案是否仍处于可派发状态，也没有排除已经到达 deadline_slot 的任务。coordinator.(*Service).Advance 又总是先运行 Dispatcher.RunDue，再处理截止和终态决策。因此到期任务会先执行设备调用后才回退；若该次失败留下下一时隙的 RETRY，提案已经发布 ROLLED_BACK 后仍会再次被领取、调用设备并由 CompleteDispatchTask 改写为 REJECTED，从而出现终态后的外部副作用和持久化状态漂移。",
+        "reproduction_evidence": "临时进程内用例为 north-1 配置三次暂时性 preinstall 失败。首次 dispatch 产生第 1 次调用；时钟直接推进到截止时隙 10，先发生第 2 次调用，随后结果发布为 ROLLED_BACK，Rotation 查询仍显示 Retrying=1；再推进到时隙 11 后发生第 3 次物理调用，查询变为 Rejected=1。针对 ClaimDispatchTasks、StartDispatch、deadline、Retrying 和 Rejected 搜索全部仓库自有 *_test.go，只存在截止前恢复成功与无重试任务的截止回退测试。",
+        "success_criteria": "持久化任务领取必须同时受任务时隙、尝试次数和所属提案生命周期约束；达到截止或进入 ACTIVATED、ROLLED_BACK、TERMINATED 后，任何 Advance、Recover 或重复 dispatch 都不得再次调用设备，也不得继续改变派发统计。截止前的暂时失败仍应使用原 operation_id 按既有上限重试，成功及永久拒绝记录方式保持不变。",
+        "runtime_mechanisms": [
+          "persistence_recovery_or_replay",
+          "state_machine_transition",
+          "idempotency_or_duplicate_delivery",
+          "cross_layer_data_flow"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "domain_state_machine",
+          "persistence_or_transaction",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "已经终结的 proposal 仍关联可领取的 dispatch_tasks；任务从 RETRY 继续变为 RUNNING、REJECTED，并向设备发送过期分片预装和时隙校验调用。不可变终局结果虽未被覆盖，但其后的派发状态与外部设备副作用不再符合该终态。",
+        "difficulty_evidence": "第一环是任务表保留下一重试时隙，而领取查询没有读取所属提案的 deadline_slot 和 state；第二环是 Advance 的执行顺序先消费任务、再发布截止回退，随后下一次扫描又跨越终态消费遗留任务；第三环是设备收到终态后的重复调用，且公开轮换查询中的派发统计在结果发布后继续变化。确认缺陷需要串联任务持久化、协调器扫描顺序、终态发布事务、重试操作号及查询聚合，无法通过阅读一个状态判断分支得出。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 8,
+      "bugSource": "natural",
+      "branch": "bug8_green",
+      "aliasBranch": "BUG_BASE8",
+      "commit": "1f9682b3380cdb413b75513c475d3d16293750f1",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 4/5。缺陷位于真实派发 API 的超时与持久化交界，可稳定留下无法由同一 API 恢复的 RUNNING 意图；现有恢复测试只覆盖已正确落为 RETRY 的普通设备失败，没有规定这种超时边界应保持卡死。",
+        "bug_id": "api-orchestration-003",
+        "title": "设备调用超时上下文污染仓储读取并遗留 RUNNING 派发任务",
+        "task_subtype": "运行时异常 / 稳定性修复",
+        "bug_category": "context",
+        "user_query": "设备预装在 device-timeout 边界刚好成功返回时，首次 POST /v1/rotations/{id}/dispatch 返回 500 STORAGE_FAILURE；轮换查询显示 dispatch.running=1，重复调用派发接口虽然返回 202 和 idempotent_replay=true，却始终不再执行校验或重试。请确保超时边界不会把持久化派发意图永久锁在 RUNNING。",
+        "target_files": [
+          "internal/coordinator/dispatcher.go",
+          "internal/coordinator/service.go",
+          "internal/store/dispatch.go",
+          "internal/protocol/handlers.go"
+        ],
+        "symbols": [
+          "coordinator.Dispatcher.RunDue",
+          "coordinator.Service.StartDispatch",
+          "store.Store.ClaimDispatchTasks",
+          "store.Store.CompleteDispatchTask",
+          "protocol.Server.rotationResource"
+        ],
+        "failure_mechanism": "Dispatcher.RunDue 创建的 callCtx 同时覆盖 Preinstall、仓储 GetProposal 和 ValidateSlot，而不是仅约束外部设备调用。若 Preinstall 在截止边界返回成功，GetProposal 会立即使用已经取消的 callCtx 并报 STORAGE_FAILURE；该分支把错误写入 dispatchCompletion.err 后跳过 CompleteDispatchTask，使先前 ClaimDispatchTasks 持久化的 RUNNING 状态不再转为 RETRY。随后 StartDispatch 把提案视为幂等重放，而任务查询排除 RUNNING 行，所以公开重试返回 202 却无法恢复任务。",
+        "reproduction_evidence": "仓库外复现使用 20ms CallTimeout，并让 DeviceTransport.Preinstall 在上下文到期时返回成功。首次派发响应为 500，错误码 STORAGE_FAILURE，查询进度为 Pending:0、Running:1、Retrying:0；再次调用相同派发 API 返回 202 和 idempotent_replay=true，查询仍为 Running:1。该任务只有额外执行 RecoverDispatchTasks 才可能重新进入重试队列。",
+        "success_criteria": "设备调用的超时上下文不应污染后续仓储操作；任何已经成功领取的派发任务，即使后续提案读取、设备校验或结果落库失败，也必须完成为成功、拒绝或可恢复重试状态。正常成功路径、MaxAttempts、RetrySlots、有界并发及稳定 operation_id 的幂等语义必须保留。",
+        "runtime_mechanisms": [
+          "context_cancellation",
+          "error_propagation_or_partial_failure",
+          "persistence_recovery_or_replay",
+          "state_machine_transition"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "persistence_or_transaction",
+          "resource_lifecycle",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "dispatch_tasks 中对应行已经增加 attempts 并持久化为 RUNNING，但没有 next_retry_slot 或最终结果；设备可能已完成预装，而协调器既未执行 ValidateSlot，也不会由后续派发请求重新领取该任务。",
+        "difficulty_evidence": "第一环是设备超时上下文被复用于外部调用之后的数据库读取；第二环是读取错误沿 dispatchCompletion.err 返回时绕过任务完成写入，遗留 RUNNING 持久化意图；第三环是服务层将重复派发视为成功重放，而存储领取条件又排除 RUNNING，最终形成首次 500、后续 202 但业务永不前进。定位需要跨越上下文生命周期、并发完成汇聚、任务状态机、幂等服务编排和 HTTP 错误映射。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 9,
+      "bugSource": "natural",
+      "branch": "bug9_green",
+      "aliasBranch": "BUG_BASE9",
+      "commit": "1f9682b3380cdb413b75513c475d3d16293750f1",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "自评 4/5。该缺陷使用公开的 -check 命令即可复现，不依赖监听端口或测试专用存储接口；它影响多实例启动和重启一致性，根因位于 SQLite 连接初始化。仓库自有测试中的 store.Open 均为单进程、不同内存库，没有测试明确要求同一数据库并发打开时任一进程失败。",
+        "bug_id": "state-persistence-003",
+        "title": "并发打开同一 SQLite 数据库会随机导致启动失败",
+        "task_subtype": "运行时异常 / 稳定性修复",
+        "bug_category": "concurrency",
+        "user_query": "对同一个已经完成迁移的 SQLite 数据库同时执行两个服务 -check 启动检查时，其中一个进程会随机以 STORAGE_FAILURE: configure SQLite 退出，另一个正常完成；单独重试又能成功。请让滚动重启或多实例并发打开同一数据库时可靠完成初始化，同时继续拒绝真实的数据库配置和迁移错误。",
+        "target_files": [
+          "internal/store/store.go",
+          "cmd/server/main.go"
+        ],
+        "symbols": [
+          "store.Open",
+          "main.run",
+          "main.parseOptions"
+        ],
+        "failure_mechanism": "store.Open 对每个新进程依次执行 foreign_keys、journal_mode=WAL、busy_timeout 三项连接配置，其中可能取得数据库锁的 WAL 配置发生在 busy_timeout 生效之前。两个进程同时打开同一库时，其中一个连接进入 WAL 配置或恢复，另一个连接立即收到 database is locked 错误；该错误被包装成 STORAGE_FAILURE 并使 main.run 在迁移和持久化校验前退出，因此同一份健康数据库在并发重启时表现为随机启动失败。",
+        "reproduction_evidence": "先构建无监听的检查二进制并对临时文件库单独执行一次 -check 完成迁移，再并行启动两个指向同一库的 -check 进程。对已初始化数据库的第 2 轮并发尝试中，一个进程退出码为 1，另一个为 0；解包错误链得到 STORAGE_FAILURE: configure SQLite，底层为 database is locked (261)。对全新数据库的首轮并发打开也复现一成功一失败。定向搜索所有 *_test.go 后，只发现单进程 store.Open 调用。",
+        "success_criteria": "多个进程并发打开同一份已初始化或首次创建的 SQLite 数据库时，应在既定等待边界内完成连接配置、迁移检查和结果校验，所有 -check 进程均正常退出且不产生部分迁移。真实不可恢复的 I/O、schema 或迁移错误仍须返回 STORAGE_FAILURE；WAL、外键和忙等待配置对实际使用的连接继续有效。",
+        "runtime_mechanisms": [
+          "concurrency_race",
+          "persistence_recovery_or_replay",
+          "resource_lifecycle",
+          "error_propagation_or_partial_failure"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "persistence_or_transaction",
+          "recovery_or_replay",
+          "resource_lifecycle",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "竞争发生在共享 SQLite 文件、WAL 状态及新建数据库连接的初始化生命周期中；数据库本身保持可再次打开，但其中一个服务进程在恢复检查前退出，导致滚动重启或多实例启动出现可用性缺口。",
+        "difficulty_evidence": "第一环是每个 Store.Open 都在建立忙等待策略之前执行需要数据库锁的 WAL 配置；第二环是两个独立进程的连接初始化在 SQLite WAL 恢复锁上相遇，底层错误沿 apperr 包装路径传播；第三环是 cmd/server 的 -check 或正常启动在迁移与恢复前直接退出并对外显示 STORAGE_FAILURE。定位需要同时分析 PRAGMA 的连接级时序、SQLite 跨进程锁、错误包装和命令启动流程，而单进程读取 Store.Open 的顺序通常不会暴露问题。"
+      },
+      "injectionValidation": {}
+    },
+    {
+      "bugIndex": 10,
+      "bugSource": "injected",
+      "branch": "bug10_green",
+      "aliasBranch": "BUG_BASE10",
+      "commit": "f4721506b397d8849c2136634291372545fd22e0",
+      "userQueryReview": "pending",
+      "discovery": {
+        "found": true,
+        "reason": "公开的 POST /v1/admin/clock/advance 会把请求 context 经 Service.Advance、activateOrRollback、runEffects 传入设备协议调用。当前 runEffects 明确将调用方 ctx 原样交给每个并发 effect，因此请求取消能够终止设备调用、释放 WaitGroup 并执行 advancing 的 defer。计划中的替换会首次破坏这一正确不变量；现有 coordinator 与 HTTP 定向测试没有使用阻塞设备适配器或取消激活请求，故未断言该新增故障。",
+        "bug_id": "10",
+        "title": "激活工作器丢失请求取消导致推进流程永久占用",
+        "task_subtype": "运行时异常 / 稳定性修复",
+        "bug_category": "context",
+        "user_query": "轮换已冻结并到达激活时隙后，如果设备适配端一直无响应，我取消 POST /v1/admin/clock/advance 请求，服务仍持续占用该轮换的推进任务，后续时钟推进也无法继续完成激活或回退。请修复取消后的任务收敛问题。",
+        "target_files": [
+          "internal/coordinator/advance.go"
+        ],
+        "symbols": [
+          "(*Service).runEffects"
+        ],
+        "failure_mechanism": "在 internal/coordinator/advance.go 的 (*Service).runEffects 中，将工作器调用 invoke 时传入的调用方 ctx 具体改为 context.Background()。当前实现把 Advance 收到的请求 context 贯穿至 DeviceTransport.Activate 或 DeviceTransport.Rollback；修改后设备调用看不到请求取消，因此阻塞调用不会返回，WaitGroup 无法结束，Advance 也无法执行释放 advancing 标志的 defer。由于该扫描同时已经取得持久化激活租约，最终会造成公开时钟推进请求不能收敛，后续推进被进程内扫描门闩直接合并而无法恢复轮换。",
+        "reproduction_evidence": "构造一个通过公开服务流程完成提交、派发和三阶段确认并进入 PendingActivation 的提案，使用 Activate 会等待 ctx.Done() 后才返回的 DeviceTransport。把逻辑时钟推进到激活时隙，以可取消 context 调用与 POST /v1/admin/clock/advance 相同的 Service.Advance 路径，确认设备调用开始后取消 context。未修改代码时 Activate 收到取消并返回，Advance 在确定时间内结束且 advancing 被释放；注入后 Activate 收到的是 Background context，调用及 Advance 均持续阻塞，数据库中的 activation lease 保持 Activating，第二次 Advance 因 advancing 仍为 true 而直接返回但不产生终局结果。现有 TestFrozenSetActivatesExactlyOnceAcrossRepeatedScans 和 TestActivationFailurePersistsCompensatingRollback 只覆盖立即成功或立即失败，未覆盖此行为。",
+        "success_criteria": "取消激活时隙推进的调用方 context 后，取消必须传播到冻结集合中的 Activate 或 Rollback 调用，所有工作器应在有界时间内退出，Advance 应返回取消相关错误并释放 advancing 门闩，使后续恢复扫描能够继续处理持久化租约。保留正常行为：未取消时仍按 ActivationConcurrency 并发处理完整冻结集合；全部激活成功仍只发布一次 Activated 结果；设备失败仍进入持久化补偿回退；重复扫描的至多一次语义不变。",
+        "runtime_mechanisms": [
+          "context_cancellation",
+          "timeout_or_background_lifecycle",
+          "resource_lifecycle",
+          "state_machine_transition"
+        ],
+        "affected_layers": [
+          "command_or_api",
+          "service_or_orchestration",
+          "concurrency_or_scheduler",
+          "transport_or_protocol",
+          "persistence_or_transaction",
+          "external_observable_behavior"
+        ],
+        "state_or_resource_impact": "阻塞的 Activate 或 Rollback goroutine、等待它们的 WaitGroup、Service.advancing 原子门闩和已经持久化为 Activating 的 activation lease 都无法正常收敛；轮换状态停留在 PendingActivation，EpochResult 不会发布，后续推进请求表面返回却没有执行恢复扫描。",
+        "difficulty_evidence": "第一环，runEffects 在并发工作器边界把请求 context 替换为无取消能力的后台 context；第二环，设备协议调用因而无法感知客户端断开或上游取消，工作器不退出使 WaitGroup、activateOrRollback 和 Advance 整条调用链被挂住，同时 defer 无法释放 advancing；第三环，已经取得的持久化激活租约与 PendingActivation 状态得不到完成或补偿，后续公开时钟推进被进程内门闩合并，结果查询持续返回 RESULT_NOT_READY。定位需要联合分析 HTTP 请求生命周期、协调器并发收敛、原子扫描门闩、设备传输 context 契约及租约持久化状态，不能只阅读一个局部分支。"
+      },
+      "injectionValidation": {
+        "files": [
+          "internal/coordinator/advance.go"
+        ],
+        "changedLines": 2,
+        "reviewRequired": false,
+        "reviewReasons": []
+      }
+    }
+  ]
+}
