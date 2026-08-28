@@ -6,6 +6,13 @@ It intentionally excludes local paths, runtime logs, model trajectories, credent
 Restore on another machine:
 
 ```bash
+git clone --single-branch --branch pipeline-checkpoint https://github.com/chijiangmiao-source/go-0019.git checkpoint
+node checkpoint/restore-portable-checkpoint.mjs ./restored-project
+```
+
+To restore directly into Go Task Monitor:
+
+```bash
 node scripts/import-pipeline-checkpoint.mjs https://github.com/chijiangmiao-source/go-0019.git
 ```
 
